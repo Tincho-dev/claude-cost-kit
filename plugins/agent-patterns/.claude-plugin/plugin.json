@@ -1,0 +1,8 @@
+{
+  "name": "agent-patterns",
+  "version": "0.1.0",
+  "description": "Skill to choose and review LLM agent architectures (chaining, routing, orchestrator, evals...) with model and cost trade-offs.",
+  "author": { "name": "Tincho-dev" },
+  "homepage": "https://github.com/Tincho-dev/claude-cost-kit",
+  "license": "MIT"
+}

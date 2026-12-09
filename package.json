@@ -1,0 +1,11 @@
+{
+  "name": "claude-cost-kit",
+  "version": "0.1.0",
+  "description": "Estimated Claude Code spend per project and chat, with findings and fixes",
+  "type": "module",
+  "bin": { "cc-cost": "plugins/cost-insights/bin/cc-cost.mjs" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "repository": "github:Tincho-dev/claude-cost-kit"
+}

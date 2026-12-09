@@ -1,0 +1,10 @@
+{
+  "name": "claude-cost-kit",
+  "owner": { "name": "Tincho-dev" },
+  "metadata": { "description": "See what your Claude Code chats cost, why, and spend less without losing quality." },
+  "plugins": [
+    { "name": "cost-insights", "source": "./plugins/cost-insights", "description": "cc-cost: estimated spend per project and chat from local transcripts, with findings and fixes." },
+    { "name": "token-saver", "source": "./plugins/token-saver", "description": "Hooks that block foreground wait loops and trim huge output, a /handoff skill, lean-context rules and a cheap scout subagent." },
+    { "name": "agent-patterns", "source": "./plugins/agent-patterns", "description": "Skill to choose and review LLM agent architectures (chaining, routing, orchestrator, evals...) with model and cost trade-offs." }
+  ]
+}

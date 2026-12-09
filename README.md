@@ -1,0 +1,114 @@
+# claude-cost-kit
+
+See what your Claude Code chats cost, **why** they cost that, and spend less without losing quality.
+
+Existing tools (ccusage and friends) tell you *how much*. This kit also tells you *why* a chat
+was expensive (polling loops, huge context, big tool outputs, expired cache, too many calls)
+and ships hooks and skills that fix those habits.
+
+It is a Claude Code plugin marketplace with three plugins:
+
+| Plugin | What it gives you |
+|---|---|
+| `cost-insights` | `cc-cost` CLI + `/cost-report` skill: estimated spend per project and chat from your local transcripts, findings, savings estimates, HTML report. |
+| `token-saver` | Hooks that block foreground wait loops and trim huge command output, `/handoff` skill, `lean-context` rules, `scout` subagent (Haiku), optional status line. |
+| `agent-patterns` | Skill to choose and review LLM agent architectures (single agent, chaining, routing, parallel, orchestrator, evaluator, harness, evals) with model and cost trade-offs. |
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add Tincho-dev/claude-cost-kit
+/plugin install cost-insights@claude-cost-kit
+/plugin install token-saver@claude-cost-kit
+/plugin install agent-patterns@claude-cost-kit
+```
+
+Or from a shell (`--scope user` for every project, `--scope project` for the current repo only):
+
+```
+claude plugin marketplace add Tincho-dev/claude-cost-kit
+claude plugin install token-saver@claude-cost-kit --scope user
+claude plugin install agent-patterns@claude-cost-kit --scope project
+```
+
+Requires Node.js 18+. Update later with `/plugin marketplace update claude-cost-kit`.
+
+## cost-insights: what did I spend, and why?
+
+```
+/cost-report                 # inside Claude Code
+cc-cost --open               # any shell where the plugin is enabled
+npx -y github:Tincho-dev/claude-cost-kit --open   # without installing the plugin
+```
+
+Options: `--days 30`, `--project <text>`, `--top 15`, `session <id-prefix>`, `--json <file>`,
+`--dir <config dir>` (repeatable), `--prices <file>`.
+
+It reads every `~/.claude*` folder (handy with several accounts, e.g. `.claude` and
+`.claude-personal`) plus `CLAUDE_CONFIG_DIR`. Everything stays on your machine: the HTML
+report is written to `~/.cc-cost/report.html`, nothing is uploaded.
+
+**Costs are estimates at API list prices.** On Pro, Max or Team seats your bill is different;
+use the numbers to compare projects and chats. Override prices with
+`--prices prices.json` (`{"opus-5-5": [4, 20, 0.2]}` = input, output, cache read in $/MTok).
+
+### Findings
+
+| Finding | Signal in the transcript | Fix |
+|---|---|---|
+| Polling loops | Calls that only woke up after `sleep` / `until` / `Start-Sleep` loops | Run jobs with `run_in_background`, use Monitor. token-saver blocks long sleeps. |
+| Large context | Calls re-reading more than 150k tokens | One chat per task, `/handoff` then `/clear`. |
+| Large tool outputs | Tool results over 20 KB, priced by how many later calls re-read them | Filter output, read by line range, `scout` subagent. token-saver trims huge output. |
+| Expired cache | Full cache rewrite after a pause over 5 minutes | Reply in one go, or hand off before a break. |
+| Many calls per message | More than 20 model calls per message | Full task up front, delegate exploration, lower effort. |
+| Repeated compactions | 2+ compactions in one chat | Split tasks across chats. |
+| Opus-heavy | Over 90% of spend on Opus | Sonnet for routine work, Opus for planning and hard bugs. |
+
+Savings are rough and overlap between rules.
+
+## token-saver
+
+- **guard-wait hook** (PreToolUse, Bash/PowerShell): denies foreground waits (`sleep` ≥ 30 s or a
+  polling loop) and tells Claude to run the command in the background instead. Add
+  `# allow-wait` to a command to let it through. `TOKEN_SAVER_MAX_SLEEP` changes the limit.
+- **trim-output hook** (PostToolUse, Bash/PowerShell): output over 30,000 characters keeps its
+  head and tail; the full text is saved to a temp file Claude can grep.
+  `TOKEN_SAVER_MAX_OUTPUT` changes the limit.
+- **`/handoff`**: writes a 60-line state file so you can `/clear` and continue in a small context.
+- **`lean-context` skill**: working rules for long tasks (background jobs, read by range, filter output, delegate).
+- **`scout` subagent**: read-only explorer on Haiku at low effort; returns `path:line` summaries.
+- `TOKEN_SAVER_OFF=1` disables both hooks.
+
+Optional status line (model · context · session cost, with a hint to hand off when context is
+large). Add to `~/.claude/settings.json`, pointing at your clone or the plugin cache:
+
+```json
+{ "statusLine": { "type": "command", "command": "node /path/to/claude-cost-kit/plugins/token-saver/scripts/statusline.mjs" } }
+```
+
+### Context window tips
+
+- On 1M-context models Claude Code auto-compacts around 400k by default. Keep that; avoid
+  `/autocompact 1M` unless a task truly needs it. Try `/autocompact 250k` for a week and compare
+  with `cc-cost --days 7` if your chats are long.
+- The biggest lever is not the window size but how many calls carry a large context:
+  one chat per task beats a bigger or smaller window.
+
+## agent-patterns
+
+A skill Claude loads when you design or review an agent or multi-step LLM pipeline: a decision
+guide from the simplest pattern up, when to use or avoid each, model per role, and cost notes.
+Install it per project (`--scope project`) where you build agents. Based on Anthropic's
+[Building effective agents](https://www.anthropic.com/engineering/building-effective-agents).
+
+## Development
+
+```
+npm test                         # node --test, no dependencies
+node plugins/cost-insights/bin/cc-cost.mjs --help
+claude plugin validate .
+```
+
+MIT license.

@@ -1,0 +1,8 @@
+{
+  "name": "cost-insights",
+  "version": "0.1.0",
+  "description": "cc-cost: estimated spend per project and chat from local transcripts, with findings and fixes.",
+  "author": { "name": "Tincho-dev" },
+  "homepage": "https://github.com/Tincho-dev/claude-cost-kit",
+  "license": "MIT"
+}
