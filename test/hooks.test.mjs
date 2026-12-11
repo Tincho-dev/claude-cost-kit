@@ -72,3 +72,20 @@ test("chunk-read warns on the second piece of the same file", () => {
   assert.ok(chunks({ session_id: "s", tool_name: "Read", tool_input: { file_path: "C:/r/big.py", limit: 50 } }, d));
   assert.equal(chunks({ session_id: "s", tool_name: "Read", tool_input: { file_path: "C:/r/other.py" } }, d), null);
 });
+
+import { check as endHandoff } from "../plugins/token-saver/hooks/end-handoff.mjs";
+
+test("end-handoff blocks a big chat that ends asking to continue, once", () => {
+  const d = tmp();
+  const f = path.join(d, "t.jsonl");
+  const write = (ctx, text) => fs.writeFileSync(f, JSON.stringify({ type: "assistant", message: {
+    usage: { input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: ctx - 1 },
+    content: [{ type: "text", text }] } }) + "\n");
+  write(360000, "Hecho todo.\n\n¿Creo un repo privado en tu GitHub y subo los commits?");
+  assert.equal(endHandoff({ transcript_path: f }).decision, "block");
+  assert.equal(endHandoff({ transcript_path: f, stop_hook_active: true }), null);
+  write(90000, "¿Sigo con el siguiente?");
+  assert.equal(endHandoff({ transcript_path: f }), null);
+  write(360000, "Cerrá esta sesión. Prompt listo arriba.");
+  assert.equal(endHandoff({ transcript_path: f }), null);
+});

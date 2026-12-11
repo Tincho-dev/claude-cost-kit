@@ -25,10 +25,13 @@ re-reading 300k tokens of history on every call, and it usually performs better 
    - **Verify**: the exact commands to check the work (tests, build, a URL).
    - **Gotchas**: environment quirks, credentials location (never the secret itself), slow commands.
 3. Do not include secrets, tokens, or long logs. Point to files instead.
-4. Reply with only:
+4. Reply with only (in the user's language):
+   - "Close this chat" (es: "Cerrá esta sesión") and why in one line (context size, plan ready),
    - the file path, and
-   - the line the user should paste after `/clear`:
-     `Continuamos desde @<path>. Leelo y seguí con el paso 1.` (match the user's language).
+   - ONE fenced prompt to paste in a fresh chat: `Continuamos desde @<path>. Leelo y seguí con los pasos 1..N`,
+     plus the next steps in one line each. A step that needs the user's approval (outward action, a decision)
+     goes in as an explicit line they keep or delete before pasting, never as a closing question.
+   Never end a large chat with "want me to continue with X?": that keeps the work in the big context.
 
 ## When to suggest it on your own
 
