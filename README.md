@@ -76,10 +76,15 @@ Savings are rough and overlap between rules.
 - **trim-output hook** (PostToolUse, Bash/PowerShell): output over 30,000 characters keeps its
   head and tail; the full text is saved to a temp file Claude can grep.
   `TOKEN_SAVER_MAX_OUTPUT` changes the limit.
+- **ctx-watch hook** (PostToolUse, all tools): when the context passes 150k tokens, tells the *model*
+  (the status line only tells you) to finish the step, commit and propose `/handoff` + a fresh chat;
+  once more every 50k. Reads only the transcript tail (~1 ms). `TOKEN_SAVER_CTX_WARN`, `TOKEN_SAVER_CTX_STEP`.
+- **chunk-read hook** (PostToolUse, Bash/PowerShell/Read): on the 2nd and 5th piece of the same file read
+  by line ranges (`sed -n A,Bp`, Read with offset/limit), suggests reading it whole once instead.
 - **`/handoff`**: writes a 60-line state file so you can `/clear` and continue in a small context.
 - **`lean-context` skill**: working rules for long tasks (background jobs, read by range, filter output, delegate).
 - **`scout` subagent**: read-only explorer on Haiku at low effort; returns `path:line` summaries.
-- `TOKEN_SAVER_OFF=1` disables both hooks.
+- `TOKEN_SAVER_OFF=1` disables all the hooks.
 
 Optional status line (model · context · session cost, with a hint to hand off when context is
 large). Add to `~/.claude/settings.json`, pointing at your clone or the plugin cache:

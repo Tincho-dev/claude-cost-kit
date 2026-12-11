@@ -40,3 +40,35 @@ test("trim-output cuts huge output and saves the full text", () => {
   assert.equal(r.interrupted, false);
   assert.ok(fs.readFileSync(path.join(dir, "toolu_1.txt"), "utf8").includes("line 2500 "));
 });
+
+import { check as ctxWatch } from "../plugins/token-saver/hooks/ctx-watch.mjs";
+import { check as chunks } from "../plugins/token-saver/hooks/chunk-read.mjs";
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ts-test-"));
+function transcript(dir, ctx) {
+  const f = path.join(dir, "t.jsonl");
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 1000, cache_read_input_tokens: ctx - 1002 };
+  fs.writeFileSync(f, JSON.stringify({ type: "user" }) + "\n" + JSON.stringify({ type: "assistant", message: { usage } }) + "\n");
+  return f;
+}
+
+test("ctx-watch is quiet below the threshold and warns once per step above it", () => {
+  const d = tmp();
+  assert.equal(ctxWatch({ session_id: "a", transcript_path: transcript(d, 90000) }, d), null);
+  const out = ctxWatch({ session_id: "a", transcript_path: transcript(d, 160000) }, d);
+  assert.match(out.hookSpecificOutput.additionalContext, /160k/);
+  assert.equal(ctxWatch({ session_id: "a", transcript_path: transcript(d, 170000) }, d), null);
+  assert.ok(ctxWatch({ session_id: "a", transcript_path: transcript(d, 205000) }, d));
+  assert.equal(ctxWatch({ session_id: "a", transcript_path: "missing.jsonl" }, d), null);
+});
+
+test("chunk-read warns on the second piece of the same file", () => {
+  const d = tmp();
+  const b = (command) => ({ session_id: "s", tool_name: "Bash", tool_input: { command } });
+  assert.equal(chunks(b('cd "D:/x"; sed -n 1,60p apps/backend/procesos.py'), d), null);
+  assert.match(chunks(b("sed -n 225,280p apps/backend/procesos.py; grep -n x y"), d).hookSpecificOutput.additionalContext, /procesos\.py/);
+  assert.equal(chunks(b("cat apps/backend/procesos.py"), d), null);
+  assert.equal(chunks({ session_id: "s", tool_name: "Read", tool_input: { file_path: "C:\\r\\big.py", offset: 10 } }, d), null);
+  assert.ok(chunks({ session_id: "s", tool_name: "Read", tool_input: { file_path: "C:/r/big.py", limit: 50 } }, d));
+  assert.equal(chunks({ session_id: "s", tool_name: "Read", tool_input: { file_path: "C:/r/other.py" } }, d), null);
+});

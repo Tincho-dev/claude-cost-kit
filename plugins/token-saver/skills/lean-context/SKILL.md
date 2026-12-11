@@ -18,9 +18,12 @@ context small and the number of calls low, and quality stays the same or improve
 
 ## Reading
 
-- Locate before reading: `grep -n` / Grep / Glob first, then read only the line range you need.
-- Do not `cat` whole files or Read files over ~400 lines without `offset`/`limit`.
+- Locate before reading: `grep -n` / Grep / Glob first to know WHICH files matter.
+- Then read each file you will work on whole, once, several in the same command or in parallel calls
+  of one turn. Line ranges only for files over ~800 lines, and then one wide range, not piece after piece:
+  every piece is a full call that re-sends the whole context for a few dozen lines.
 - Do not re-read a file you already have in context unless it changed.
+- Independent calls (reads, searches, checks) always go together in the same turn.
 
 ## Command output
 
@@ -34,6 +37,12 @@ context small and the number of calls low, and quality stays the same or improve
 - Wide searches ("where is X used", "how does module Y work", "find all callers") go to the
   `scout` subagent (or Explore). Only its summary enters this context.
 - Ask subagents for conclusions with `path:line`, not file contents.
+
+## Plan, then execute in fresh chats
+
+- For a big task, first explore with subagents and write the plan to a file in the repo (spec, slices).
+  End that chat. Each execution chat starts fresh from the plan file, not from the exploration.
+- When the context passes ~150k (the token-saver hook says so), finish the step, commit and /handoff.
 
 ## Scope
 
