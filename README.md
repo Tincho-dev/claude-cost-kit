@@ -81,6 +81,8 @@ Savings are rough and overlap between rules.
   once more every 50k. Reads only the transcript tail (~1 ms). `TOKEN_SAVER_CTX_WARN`, `TOKEN_SAVER_CTX_STEP`.
 - **chunk-read hook** (PostToolUse, Bash/PowerShell/Read): on the 2nd and 5th piece of the same file read
   by line ranges (`sed -n A,Bp`, Read with offset/limit), suggests reading it whole once instead.
+- **end-handoff hook** (Stop): over 150k, a reply that ends asking "continue with X?" is sent back once to
+  write the handoff and end with "close this chat" + one prompt to paste in a fresh chat. `TOKEN_SAVER_HANDOFF_AT`.
 - **`/handoff`**: writes a 60-line state file so you can `/clear` and continue in a small context.
 - **`lean-context` skill**: working rules for long tasks (background jobs, read by range, filter output, delegate).
 - **`scout` subagent**: read-only explorer on Haiku at low effort; returns `path:line` summaries.
