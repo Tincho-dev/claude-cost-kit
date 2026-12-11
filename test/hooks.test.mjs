@@ -89,3 +89,21 @@ test("end-handoff blocks a big chat that ends asking to continue, once", () => {
   write(360000, "Cerrá esta sesión. Prompt listo arriba.");
   assert.equal(endHandoff({ transcript_path: f }), null);
 });
+
+import { check as explore, writes } from "../plugins/token-saver/hooks/explore-watch.mjs";
+
+test("explore-watch warns after long reading without writes, and stops once a file changes", () => {
+  const d = tmp();
+  const call = (ctx, tool_name = "Bash", command = "cat a.py") =>
+    explore({ session_id: "e", tool_name, tool_input: { command }, transcript_path: transcript(d, ctx) }, d);
+  assert.equal(call(50000), null);
+  assert.equal(call(80000), null);
+  assert.match(call(95000).hookSpecificOutput.additionalContext, /45k/);
+  assert.equal(call(100000), null);
+  assert.ok(call(135000));
+  assert.equal(call(140000, "Edit"), null);
+  assert.equal(call(400000), null);
+  assert.ok(writes({ tool_name: "Bash", tool_input: { command: "python - <<'EOF'\nopen(p,'w').write(s)\nEOF" } }));
+  assert.ok(writes({ tool_name: "Bash", tool_input: { command: "git add x && git commit -m y" } }));
+  assert.equal(writes({ tool_name: "Bash", tool_input: { command: "git grep -n foo; sed -n 1,40p a.py 2>&1" } }), false);
+});

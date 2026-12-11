@@ -38,7 +38,9 @@ export function check(input) {
       "re-sending it on every call. Instead: (1) write the handoff as the handoff skill says (spec section or " +
       ".claude/handoff/<date>-<topic>.md: goal, done, state, decisions, next steps, verify, gotchas); " +
       "(2) end your reply with, in the user's language: 'Cerrá esta sesión' and ONE fenced prompt ready to paste in a " +
-      "fresh chat that points to that file and lists the next concrete steps. Anything that needs the user's explicit " +
+      "fresh chat that points to that file and lists the next steps ready to execute: for each one the file (path:line or " +
+      "function) and the change in one line, plus what was already searched and ruled out, so the fresh chat writes from its " +
+      "first calls instead of searching again (up to ~20 lines is fine). Anything that needs the user's explicit " +
       "approval (an outward action, a decision) goes inside that prompt as an explicit line the user keeps or deletes " +
       "before pasting, not as a question here.",
   };

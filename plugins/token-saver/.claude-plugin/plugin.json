@@ -1,8 +1,10 @@
 {
   "name": "token-saver",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Hooks that block foreground wait loops and trim huge output, a /handoff skill, lean-context rules and a cheap scout subagent.",
-  "author": { "name": "Tincho-dev" },
+  "author": {
+    "name": "Tincho-dev"
+  },
   "homepage": "https://github.com/Tincho-dev/claude-cost-kit",
   "license": "MIT"
 }

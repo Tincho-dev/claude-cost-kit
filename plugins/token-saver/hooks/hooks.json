@@ -1,5 +1,5 @@
 {
-  "description": "token-saver: block foreground wait loops, trim huge output, warn the model about a big context and piecemeal reads; at the end of a big chat, hand off instead of asking to continue",
+  "description": "token-saver: block foreground wait loops, trim huge output, warn the model about a big context, piecemeal reads and long reading without writing; at the end of a big chat, hand off instead of asking to continue",
   "hooks": {
     "PreToolUse": [
       {
@@ -40,6 +40,11 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ctx-watch.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/explore-watch.mjs\"",
             "timeout": 10
           }
         ]
