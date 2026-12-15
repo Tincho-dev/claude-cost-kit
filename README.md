@@ -6,12 +6,13 @@ Existing tools (ccusage and friends) tell you *how much*. This kit also tells yo
 was expensive (polling loops, huge context, big tool outputs, expired cache, too many calls)
 and ships hooks and skills that fix those habits.
 
-It is a Claude Code plugin marketplace with three plugins:
+It is a Claude Code plugin marketplace with four plugins:
 
 | Plugin | What it gives you |
 |---|---|
 | `cost-insights` | `cc-cost` CLI + `/cost-report` skill: estimated spend per project and chat from your local transcripts, findings, savings estimates, HTML report. |
 | `token-saver` | Hooks that block foreground wait loops and trim huge command output, `/handoff` skill, `lean-context` rules, `scout` subagent (Haiku), optional status line. |
+| `autopilot` | Project backlog (SQLite or your own REST API), `/triage` skill and an unattended autopilot that works the queue one item per fresh `claude -p`, with runs, pause and per-turn context usage in a local database. |
 | `agent-patterns` | Skill to choose and review LLM agent architectures (single agent, chaining, routing, parallel, orchestrator, evaluator, harness, evals) with model and cost trade-offs. |
 
 ## Install
@@ -23,6 +24,7 @@ In Claude Code:
 /plugin install cost-insights@claude-cost-kit
 /plugin install token-saver@claude-cost-kit
 /plugin install agent-patterns@claude-cost-kit
+/plugin install autopilot@claude-cost-kit
 ```
 
 Or from a shell (`--scope user` for every project, `--scope project` for the current repo only):
@@ -107,6 +109,37 @@ large). Add to `~/.claude/settings.json`, pointing at your clone or the plugin c
   with `cc-cost --days 7` if your chats are long.
 - The biggest lever is not the window size but how many calls carry a large context:
   one chat per task beats a bigger or smaller window.
+
+## autopilot: a backlog that works itself
+
+Big tasks get expensive when one chat carries them: every call re-reads a context that only grows. The autopilot splits the work
+into backlog items and gives **each turn a fresh `claude -p`** with a clean context; the item text and the turn's final line are
+the handoff. Needs Node 22.5+ (built-in SQLite) and git.
+
+```
+backlog add "Slice 1: ..." --text "what, where, how to verify" --queue   # or /autopilot plan <big task>
+/triage [scope]                     # close done, drop stale, merge duplicates, propose the queue; applies with your OK
+autopilot dry                       # queue, exact command, clean tree?
+autopilot smoke                     # launch test with haiku (~US$0.001)
+autopilot start --turns 12          # detached; `autopilot run` for a terminal or a supervisor
+autopilot status | pause | stop     # pause ends after the current turn, stop kills it
+autopilot report                    # per turn: line, minutes, tool turns, cost, model calls, peak context
+```
+
+- **Backlog**: SQLite in `.claude/autopilot/autopilot.db` (the folder ignores itself in git), or an existing REST backlog
+  (`"backlog": {"type": "http", "url", "tokenFile", "statusMap", "items", "queueOrder"}` in `.claude/autopilot.json`).
+  Statuses: `idea queue doing review decide done dropped`.
+- **Each turn** marks its item `doing`, does one verified slice, commits only its own paths (never push, stash, reset), and leaves
+  the item in `review` (done), `queue` (more slices; the next turn continues it right away) or `decide` (needs you), ending with
+  `DONE|NEXT|BLOCKED|WAIT #id ...`. Deny list in `plugins/autopilot/permissions.json`; project rules (tests, forbidden areas) in
+  `.claude/autopilot-rules.md`, appended to every prompt.
+- **Runs in the database**: each run and turn is a row (pid, heartbeat, desired vs real state, item, cost, session id, model calls,
+  peak context). Pause is a desired state the runner reads at safe points, so `status` shows whether it was taken; a run whose
+  process died is marked `dead`.
+- **Safe beside you**: a dirty tree is cleaned by a cleanup turn when no other Claude session is active (read from the
+  transcripts, excluding the autopilot's own); with an active session it waits, then works beside it without touching its files.
+- **Usage limits**: waits for the reset time in the limit message, switching to the next launcher in `accounts` first; a turn cut
+  with uncommitted work is continued by a fresh session instead of being dropped.
 
 ## agent-patterns
 
