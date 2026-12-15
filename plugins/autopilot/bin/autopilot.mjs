@@ -12,9 +12,11 @@ import { Runner } from "../lib/runner.mjs";
 import * as turn from "../lib/turn.mjs";
 import * as tree from "../lib/tree.mjs";
 import { parse, first } from "../lib/cli.mjs";
+import { Efforts, check as checkEffort } from "../lib/effort.mjs";
 
 const HELP = `autopilot <command>
-  run [--turns N] [--model m] [--accounts a,b]   work the queue in this terminal (or under your process supervisor)
+  run [--turns N] [--model m] [--effort e] [--accounts a,b]   work the queue in this terminal (or under your process supervisor)
+                                                 --effort: default for items without their own (backlog set <id> --effort)
   start [same options]                           the same, detached; output to .claude/autopilot/logs/autopilot.out
   dry                                            queue, the command of the first turn and whether the tree is clean; launches nothing
   smoke                                          launch test with haiku and a trivial prompt (~US$0.001); does not touch the queue
@@ -30,8 +32,10 @@ async function main() {
   const { flags } = parse(rest);
   if (!cmd || cmd === "help" || flags.help) return console.log(HELP);
   const cfg = load();
-  for (const [k, v] of [["turns", "turns"], ["model", "model"]]) if (typeof flags[k] === "string") cfg[v] = k === "turns" ? Number(flags[k]) : flags[k];
+  for (const [k, v] of [["turns", "turns"], ["model", "model"], ["effort", "effort"]]) if (typeof flags[k] === "string") cfg[v] = k === "turns" ? Number(flags[k]) : flags[k];
   if (typeof flags.accounts === "string") cfg.accounts = flags.accounts.split(",").map((s) => s.trim()).filter(Boolean);
+  checkEffort(cfg.effort);
+  checkEffort(cfg.effortMax);
   const runs = new Runs(cfg.db);
   const live = () => runs.active().filter((r) => {
     if (alive(r.pid)) return true;
@@ -59,13 +63,14 @@ async function main() {
     }
     case "dry": {
       const q = await open(cfg).queue();
-      q.forEach((t) => console.log(`#${t.id} [${t.area || "-"}] ${first(t)}`));
-      if (q.length) console.log("\n" + turn.args(cfg, cfg.accounts[0]).flat().join(" "));
+      const ef = new Efforts(cfg.db);
+      q.forEach((t) => console.log(`#${t.id} [${t.area || "-"}] {${ef.of(cfg, t.id)}} ${first(t)}`));
+      if (q.length) console.log("\n" + turn.args(cfg, cfg.accounts[0], { effort: ef.of(cfg, q[0].id) }).flat().join(" "));
       const d = tree.dirty(cfg.root, cfg.ignoreDirty);
       return console.log(`\n${q.length} queued; clean tree: ${d?.length === 0}` + (d?.length ? `; dirty by an active session: ${tree.otherSessionActive(cfg.root, d, { exclude: runs.sessionIds() })}` : ""));
     }
     case "smoke": {
-      const r = await turn.run(cfg, cfg.accounts[0], turn.buildPrompt(cfg, { id: 0 }, { name: "smoke" }), { model: "haiku", maxTurns: 3 });
+      const r = await turn.run(cfg, cfg.accounts[0], turn.buildPrompt(cfg, { id: 0 }, { name: "smoke" }), { model: "haiku", maxTurns: 3, effort: "low" });
       return console.log(r.line || `no final line: ${String(r.out.result).slice(-300)}`);
     }
     case "status": {
@@ -94,9 +99,9 @@ async function main() {
       const id = Number(rest[0]) || runs.last(1)[0]?.id;
       const t = runs.turns(id);
       if (!t.length) return console.log(`run ${id}: no turns`);
-      console.log("n  item  kind     min  tools calls peak_ctx  cost   line");
+      console.log("n  item  kind     effort  min  tools calls peak_ctx  cost   line");
       for (const x of t)
-        console.log(`${String(x.n).padEnd(3)}${("#" + x.item_id).padEnd(6)}${x.kind.padEnd(9)}${String(x.minutes ?? "").padStart(4)} ${String(x.num_turns ?? "").padStart(5)} ${String(x.calls ?? "").padStart(5)} ${(x.peak_ctx ? Math.round(x.peak_ctx / 1000) + "k" : "-").padStart(8)} ${(x.cost_usd || 0).toFixed(2).padStart(6)}  ${(x.line || "(no line)").slice(0, 80)}`);
+        console.log(`${String(x.n).padEnd(3)}${("#" + x.item_id).padEnd(6)}${x.kind.padEnd(9)}${(x.effort || "-").padEnd(7)}${String(x.minutes ?? "").padStart(4)} ${String(x.num_turns ?? "").padStart(5)} ${String(x.calls ?? "").padStart(5)} ${(x.peak_ctx ? Math.round(x.peak_ctx / 1000) + "k" : "-").padStart(8)} ${(x.cost_usd || 0).toFixed(2).padStart(6)}  ${(x.line || "(no line)").slice(0, 80)}`);
       const sum = (k) => t.reduce((s, x) => s + (x[k] || 0), 0);
       console.log(`total: ${t.length} turns, ${sum("minutes").toFixed(0)} min, US$ ${sum("cost_usd").toFixed(2)}, ${sum("calls")} model calls, max peak ${Math.round(Math.max(...t.map((x) => x.peak_ctx || 0)) / 1000)}k`);
       console.log("per-call detail of a turn: cc-cost session <session_id prefix> (cost-insights plugin)");

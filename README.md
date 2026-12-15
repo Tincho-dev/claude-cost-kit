@@ -121,12 +121,13 @@ backlog add "Slice 1: ..." --text "what, where, how to verify" --queue   # or /a
 /triage [scope]                     # close done, drop stale, merge duplicates, propose the queue; applies with your OK
 autopilot dry                       # queue, exact command, clean tree?
 autopilot smoke                     # launch test with haiku (~US$0.001)
-autopilot start --turns 12          # detached; `autopilot run` for a terminal or a supervisor
+autopilot start --turns 12          # detached (--effort e: default for items without one); `autopilot run` for a terminal or a supervisor
 autopilot status | pause | stop     # pause ends after the current turn, stop kills it
 autopilot report                    # per turn: line, minutes, tool turns, cost, model calls, peak context
 ```
 
-- **Backlog**: SQLite in `.claude/autopilot/autopilot.db` (the folder ignores itself in git), or an existing REST backlog
+- **Backlog**: its own SQLite in `.claude/autopilot/autopilot.db` (the folder ignores itself in git; `AUTOPILOT_HOME` moves it
+  anywhere), apart from your app's database, or an existing REST backlog
   (`"backlog": {"type": "http", "url", "tokenFile", "statusMap", "items", "queueOrder"}` in `.claude/autopilot.json`).
   Statuses: `idea queue doing review decide done dropped`.
 - **Each turn** marks its item `doing`, does one verified slice, commits only its own paths (never push, stash, reset), and leaves
@@ -138,6 +139,11 @@ autopilot report                    # per turn: line, minutes, tool turns, cost,
   process died is marked `dead`.
 - **Safe beside you**: a dirty tree is cleaned by a cleanup turn when no other Claude session is active (read from the
   transcripts, excluding the autopilot's own); with an active session it waits, then works beside it without touching its files.
+- **Effort per item**: each turn runs `claude -p --effort <level>`: the item's own (`backlog set <id> --effort medium`,
+  `backlog add ... --effort medium`, or `effort` in a triage plan) or the default `effort` of `.claude/autopilot.json` (`low`).
+  A turn that does not finish is retried right away one level up, up to `effortMax` (`medium`); one that ends `BLOCKED` goes
+  up a level for when you requeue it. Efforts live in the autopilot's own database, also with an http backlog, so the app's
+  database is never touched; `autopilot report` shows the effort of each turn.
 - **Usage limits**: waits for the reset time in the limit message, switching to the next launcher in `accounts` first; a turn cut
   with uncommitted work is continued by a fresh session instead of being dropped.
 

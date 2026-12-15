@@ -7,12 +7,14 @@ import { load, today } from "../lib/config.mjs";
 import { open, CLOSED } from "../lib/store.mjs";
 import { apply, enqueue } from "../lib/plan.mjs";
 import { parse, first, line } from "../lib/cli.mjs";
+import { Efforts, check as checkEffort } from "../lib/effort.mjs";
 
 const HELP = `backlog <command>
-  add "title" [--text t] [--area a] [--kind k] [--queue]   new item (idea, or queued at the end)
+  add "title" [--text t] [--area a] [--kind k] [--effort e] [--queue]   new item (idea, or queued at the end)
   list [--status s] [--area a] [--all]                     open items (--all: closed too)
   show <id>                                                the whole item
-  set <id> [--status s] [--text t] [--area a] [--title t] [--note text --by who]   change it; --note appends "[who date] text"
+  set <id> [--status s] [--text t] [--area a] [--title t] [--effort e] [--note text --by who]   change it; --note appends "[who date] text"
+                                                           effort of its autopilot turns: low medium high xhigh max
   search <words...>                                        open items with every word
   areas                                                    open items per area
   dump [--area a,b] [--short 300] [--out file]             open items, one line each, by area (read it whole for a triage)
@@ -25,28 +27,33 @@ async function main() {
   if (!cmd || cmd === "help" || flags.help) return console.log(HELP);
   const cfg = load();
   const store = open(cfg);
+  const efforts = new Efforts(cfg.db);
+  const eff = (t) => { const e = efforts.get(t.id); return e ? ` {${e}}` : ""; };
+  if (typeof flags.effort === "string") checkEffort(flags.effort);
   const openOnly = async () => (await store.list()).filter((t) => flags.all || !CLOSED.has(t.status));
   switch (cmd) {
     case "add": {
       const t = await store.create({ title: pos.join(" "), text: flags.text, area: flags.area, kind: flags.kind });
+      if (typeof flags.effort === "string") efforts.set(t.id, flags.effort, "add");
       if (flags.queue) await enqueue(store, [...(await store.queue()).map((q) => q.id), t.id], { log: () => {} });
-      return console.log(`#${t.id} ${flags.queue ? "queued" : t.status}: ${first(t)}`);
+      return console.log(`#${t.id} ${flags.queue ? "queued" : t.status}${eff(t)}: ${first(t)}`);
     }
     case "list":
       for (const t of await openOnly())
-        if ((!flags.status || t.status === flags.status) && (!flags.area || t.area === flags.area)) console.log(`#${t.id} [${t.status}${t.area ? "|" + t.area : ""}] ${first(t)}`);
+        if ((!flags.status || t.status === flags.status) && (!flags.area || t.area === flags.area)) console.log(`#${t.id} [${t.status}${t.area ? "|" + t.area : ""}]${eff(t)} ${first(t)}`);
       return;
     case "show": {
       const t = await store.get(pos[0]);
-      return console.log(t ? JSON.stringify(t, null, 1) : `#${pos[0]} not found`);
+      return console.log(t ? JSON.stringify({ ...t, effort: efforts.get(t.id) }, null, 1) : `#${pos[0]} not found`);
     }
     case "set": {
       const t = await store.get(pos[0]);
       if (!t) throw new Error(`#${pos[0]} not found`);
       const patch = Object.fromEntries(["status", "text", "area", "title", "kind"].filter((k) => typeof flags[k] === "string").map((k) => [k, flags[k]]));
       if (flags.note) patch.text = (patch.text ?? t.text ?? "") + `\n\n[${flags.by || "note"} ${today()}] ${flags.note}`;
+      if (typeof flags.effort === "string") efforts.set(t.id, flags.effort, flags.note || "set");
       const u = await store.update(t.id, patch);
-      return console.log(`#${u.id} [${u.status}] ${first(u)}`);
+      return console.log(`#${u.id} [${u.status}]${eff(u)} ${first(u)}`);
     }
     case "search": {
       const words = pos.map((w) => w.toLowerCase());
@@ -71,10 +78,10 @@ async function main() {
     }
     case "queue":
       if (pos.length) return enqueue(store, pos);
-      for (const t of await store.queue()) console.log(`#${t.id} [${t.area || "-"}] ${first(t)}`);
+      for (const t of await store.queue()) console.log(`#${t.id} [${t.area || "-"}] {${efforts.of(cfg, t.id)}} ${first(t)}`);
       return;
     case "apply":
-      return apply(store, JSON.parse(fs.readFileSync(pos[0], "utf8")), { dry: !!flags.dry });
+      return apply(store, JSON.parse(fs.readFileSync(pos[0], "utf8")), { dry: !!flags.dry, efforts });
     default:
       console.log(HELP);
       process.exitCode = 1;

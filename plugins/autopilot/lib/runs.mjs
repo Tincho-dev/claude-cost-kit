@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, started_at TEXT, ended_
   status TEXT, desired TEXT DEFAULT 'run', desired_at TEXT, real TEXT, item_id INTEGER, seen_at TEXT, args TEXT, summary TEXT);
 CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY, run_id INTEGER, n INTEGER, item_id INTEGER, kind TEXT, account TEXT,
   started_at TEXT, ended_at TEXT, minutes REAL, line TEXT, status_after TEXT, num_turns INTEGER, cost_usd REAL,
-  session_id TEXT, calls INTEGER, peak_ctx INTEGER, tokens_in INTEGER, tokens_out INTEGER, result_tail TEXT);`;
+  session_id TEXT, calls INTEGER, peak_ctx INTEGER, tokens_in INTEGER, tokens_out INTEGER, result_tail TEXT, effort TEXT);`;
 
 const now = () => new Date().toISOString();
 
@@ -16,6 +16,7 @@ export class Runs {
   constructor(file) {
     this.db = new DatabaseSync(file);
     this.db.exec(SCHEMA);
+    try { this.db.exec("ALTER TABLE turns ADD COLUMN effort TEXT"); } catch {} // databases from 0.1.0
   }
   start(pid, host, args) {
     const r = this.db.prepare("INSERT INTO runs (started_at, pid, host, status, real, seen_at, args) VALUES (?, ?, ?, 'running', 'starting', ?, ?)")

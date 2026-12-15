@@ -26,8 +26,8 @@ export function buildPrompt(cfg, item, { name = "item", cont, next, foreign } = 
   return text;
 }
 
-export function args(cfg, account, { model = cfg.model, maxTurns = cfg.maxTurns } = {}) {
-  const a = ["-p", "--model", model, "--permission-mode", cfg.permissionMode, "--output-format", "json", "--max-turns", String(maxTurns),
+export function args(cfg, account, { model = cfg.model, maxTurns = cfg.maxTurns, effort = cfg.effort } = {}) {
+  const a = ["-p", "--model", model, ...(effort ? ["--effort", effort] : []), "--permission-mode", cfg.permissionMode, "--output-format", "json", "--max-turns", String(maxTurns),
     "--settings", cfg.permissions ? path.resolve(cfg.root, cfg.permissions) : path.join(PLUGIN, "permissions.json")];
   if (!cfg.persistSessions) a.push("--no-session-persistence");
   return [account, a];
@@ -42,8 +42,8 @@ function kill(child) {
 }
 
 // Runs the turn; `tick` is called every 15 s and may return "stop" to kill it.
-export function run(cfg, account, text, { model, maxTurns, tick } = {}) {
-  const [cmd, a] = args(cfg, account, { model, maxTurns });
+export function run(cfg, account, text, { model, maxTurns, effort, tick } = {}) {
+  const [cmd, a] = args(cfg, account, { model, maxTurns, effort });
   const win = process.platform === "win32";
   return new Promise((resolve) => {
     const child = spawn(win ? [cmd, ...a].map(quote).join(" ") : cmd, win ? [] : a, { cwd: cfg.root, shell: win, windowsHide: true });

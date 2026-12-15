@@ -9,6 +9,7 @@ import { today } from "./config.mjs";
 import * as tree from "./tree.mjs";
 import * as limit from "./limit.mjs";
 import * as turn from "./turn.mjs";
+import { Efforts, raise } from "./effort.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hhmm = (d) => d.toTimeString().slice(0, 5);
@@ -18,6 +19,7 @@ export class Runner {
     Object.assign(this, { cfg, store, runs, opts });
     this.md = path.join(cfg.home, "logs", `autopilot-${new Date().toISOString().slice(0, 10)}.md`);
     this.accounts = new limit.Accounts(cfg.accounts);
+    this.efforts = new Efforts(cfg.db);
   }
   note(s) { fs.appendFileSync(this.md, s + "\n"); if (!this.opts.quiet) console.log(s); }
   stopped() { return this.runs.desired(this.id) !== "run"; }
@@ -58,7 +60,8 @@ export class Runner {
       this.item = item.id;
       this.runs.beat(this.id, "turn", item.id);
       const text = turn.buildPrompt(this.cfg, item, { name, cont, next, foreign });
-      const r = await turn.run(this.cfg, acc, text, { ...this.opts.turnOpts, tick: () => (this.runs.beat(this.id, "turn", item.id), this.runs.desired(this.id)) });
+      const effort = this.efforts.of(this.cfg, item.id);
+      const r = await turn.run(this.cfg, acc, text, { effort, ...this.opts.turnOpts, tick: () => (this.runs.beat(this.id, "turn", item.id), this.runs.desired(this.id)) });
       const res = String(r.out.result ?? "");
       const st = r.out.session_id && this.cfg.persistSessions ? tree.sessionStats(this.cfg.root, r.out.session_id) : null;
       const u = r.out.usage || {};
@@ -67,10 +70,11 @@ export class Runner {
         minutes: Math.round((Date.now() - started) / 6000) / 10, line: r.line, num_turns: r.out.num_turns, cost_usd: r.out.total_cost_usd,
         session_id: r.out.session_id, calls: st?.calls, peak_ctx: st?.peak_ctx,
         tokens_in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), tokens_out: u.output_tokens,
-        result_tail: res.slice(-500),
+        result_tail: res.slice(-500), effort,
       });
       r.acc = acc;
       r.peak = st?.peak_ctx;
+      r.effort = effort;
       if (r.line || !limit.isLimit(res)) return r;
       const when = limit.backAt(res, new Date(), this.cfg.limitWaitMin);
       this.accounts.exhaust(acc, when);
@@ -82,7 +86,7 @@ export class Runner {
 
   async main() {
     const { cfg, store } = this;
-    this.id = this.runs.start(process.pid, os.hostname(), { turns: cfg.turns, model: cfg.model, accounts: cfg.accounts });
+    this.id = this.runs.start(process.pid, os.hostname(), { turns: cfg.turns, model: cfg.model, effort: cfg.effort, effortMax: cfg.effortMax, accounts: cfg.accounts });
     const q0 = await store.queue();
     this.note(`\n## ${hhmm(new Date())} run ${this.id} starts: ${q0.length} queued, cap ${cfg.turns} turns`);
     let fails = 0, end = "done", following = null;
@@ -111,7 +115,7 @@ export class Runner {
       const streak = next ? following.streak + 1 : 1;
       following = null;
       const t0 = Date.now();
-      const { line, out, acc, peak } = await this.turn(n, item, { foreign, next });
+      const { line, out, acc, peak, effort } = await this.turn(n, item, { foreign, next });
       if (this.stopped() && !line) { end = "paused"; this.note(`- paused during the turn; #${item.id} stays as it is`); break; }
       const mins = Math.round((Date.now() - t0) / 60000);
       const stamp = `\n\n[autopilot ${today()}] `;
@@ -125,13 +129,25 @@ export class Runner {
       if (!line || status === "doing" || !status) {
         fails++;
         const why = String(out.result ?? "").slice(-300);
-        await store.update(item.id, { status: "decide", text: (item.text || "") + stamp + `the turn did not finish: ${why}` });
-        this.note(`- #${item.id} FAILED (${mins} min) -> decide: ${JSON.stringify(why.slice(-200))}`);
+        const up = status && raise(effort, cfg.effortMax);
+        if (up) { // retried right away one level up, before asking the user
+          this.efforts.set(item.id, up, `turn at ${effort} did not finish`);
+          await store.update(item.id, { status: "queue", text: (item.text || "") + stamp + `the turn at effort ${effort} did not finish, retry at ${up}: ${why}` });
+          following = { id: item.id, line: `NEXT #${item.id} the turn at effort ${effort} did not finish: ${why.slice(-200)}`, streak };
+          this.note(`- #${item.id} FAILED at ${effort} (${mins} min) -> retry at ${up}: ${JSON.stringify(why.slice(-200))}`);
+        } else {
+          await store.update(item.id, { status: "decide", text: (item.text || "") + stamp + `the turn did not finish: ${why}` });
+          this.note(`- #${item.id} FAILED at ${effort} (${mins} min) -> decide: ${JSON.stringify(why.slice(-200))}`);
+        }
         if (fails >= 2) { end = "error"; this.note("- stops: two turns in a row failed"); break; }
         continue;
       }
       fails = 0;
-      this.note(`- ${line} (${mins} min, ${out.num_turns} turns, ${acc}, US$ ${(out.total_cost_usd || 0).toFixed(2)}` +
+      if (line.startsWith("BLOCKED")) { // the user unblocks it; the next try goes one level up
+        const up = raise(effort, cfg.effortMax);
+        if (up) this.efforts.set(item.id, up, `BLOCKED at ${effort}`);
+      }
+      this.note(`- ${line} (${mins} min, ${out.num_turns} turns, ${acc}, effort ${effort}, US$ ${(out.total_cost_usd || 0).toFixed(2)}` +
         (peak ? `, peak ctx ${Math.round(peak / 1000)}k` : "") + `, status ${status})` + (next ? ` [streak ${streak}]` : ""));
       if (line.startsWith("NEXT") && status === "queue") {
         if (streak < cfg.sameItemMax) following = { id: item.id, line, streak };

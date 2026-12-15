@@ -1,6 +1,6 @@
 {
   "name": "autopilot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Project backlog (SQLite or your own REST API), /triage skill and an unattended autopilot that works the queue one item per fresh `claude -p`, with runs, pause and per-turn context usage in a local database.",
   "author": { "name": "Tincho-dev" },
   "homepage": "https://github.com/Tincho-dev/claude-cost-kit",

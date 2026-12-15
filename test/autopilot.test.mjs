@@ -8,7 +8,8 @@ import { SqliteStore, HttpStore } from "../plugins/autopilot/lib/store.mjs";
 import { apply, enqueue } from "../plugins/autopilot/lib/plan.mjs";
 import { Runs } from "../plugins/autopilot/lib/runs.mjs";
 import * as limit from "../plugins/autopilot/lib/limit.mjs";
-import { finalLine, buildPrompt } from "../plugins/autopilot/lib/turn.mjs";
+import { finalLine, buildPrompt, args } from "../plugins/autopilot/lib/turn.mjs";
+import { Efforts, raise } from "../plugins/autopilot/lib/effort.mjs";
 import * as tree from "../plugins/autopilot/lib/tree.mjs";
 import { DEFAULTS } from "../plugins/autopilot/lib/config.mjs";
 
@@ -107,4 +108,35 @@ test("http store maps statuses both ways", async () => {
   assert.deepEqual((await s.queue()).map((t) => t.status), ["queue"]);
   assert.equal((await s.update(1, { status: "review" })).status, "review");
   assert.deepEqual(calls.at(-1), ["PATCH", "/todos/1", { status: "validar" }]);
+});
+
+test("effort: per item in the autopilot's own db, default, raise capped, in the command and in a plan", async () => {
+  const db = path.join(tmp(), "e.db");
+  const e = new Efforts(db), cfg = { ...DEFAULTS };
+  assert.equal(e.of(cfg, 5), "low");
+  e.set(5, "medium", "big");
+  assert.equal(e.of(cfg, 5), "medium");
+  assert.throws(() => e.set(5, "huge"), /unknown effort/);
+  assert.equal(raise("low", "medium"), "medium");
+  assert.equal(raise("medium", "medium"), null);
+  const a = args(cfg, "claude", { effort: "medium" })[1];
+  assert.equal(a[a.indexOf("--effort") + 1], "medium");
+  assert.equal(args(cfg, "claude")[1][args(cfg, "claude")[1].indexOf("--effort") + 1], "low");
+  const s = new SqliteStore(db);
+  const x = await s.create({ title: "x" });
+  await apply(s, { date: "15/12/2026", new: [{ key: "n", title: "big one" }], esfuerzo: { [x.id]: "low", "#n": "medium" } }, { ...quiet, efforts: e });
+  const n = (await s.list()).find((t) => t.title === "big one");
+  assert.equal(e.get(n.id), "medium");
+  await assert.rejects(apply(s, { effort: { [x.id]: "huge" } }, { ...quiet, efforts: e }), /unknown effort/);
+  await assert.rejects(apply(s, { effort: { [x.id]: "low" } }, quiet), /no effort store/);
+});
+
+test("runs: turns keep their effort (and a 0.1.0 database gets the column)", () => {
+  const f = path.join(tmp(), "old.db");
+  const r0 = new Runs(f);
+  const r = new Runs(f); // second open: the ALTER is a no-op
+  const id = r.start(1, "h", {});
+  r.turn({ run_id: id, n: 1, item_id: 3, kind: "item", effort: "medium" });
+  assert.equal(r.turns(id)[0].effort, "medium");
+  r0.db.close();
 });

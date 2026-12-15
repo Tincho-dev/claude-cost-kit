@@ -8,11 +8,13 @@
 //   "merge":  { "14": "15" | "#r1" },  the target gets a summary of the source
 //   "append": { "16": "text added" },  "rewrite": { "17": "whole new text" },
 //   "decide": { "18": "questions for the user" },                               status decide
-//   "queue":  [19, "#r1"] }                                                      to the queue in this order, ahead of the current one
-// Spanish keys (fecha, nuevos, clave, descartar, hecho, unificar, sumar, reescribir, cola) are accepted too.
+//   "queue":  [19, "#r1"],                                                       to the queue in this order, ahead of the current one
+//   "effort": { "19": "low", "#r1": "medium" } }                                 reasoning effort of the autopilot turns (needs `efforts`)
+// Spanish keys (fecha, nuevos, clave, descartar, hecho, unificar, sumar, reescribir, cola, esfuerzo) are accepted too.
 import { CLOSED } from "./store.mjs";
+import { check as checkEffort } from "./effort.mjs";
 
-const ALIAS = { fecha: "date", nuevos: "new", descartar: "drop", hecho: "done", unificar: "merge", sumar: "append", reescribir: "rewrite", cola: "queue", definir: "decide" };
+const ALIAS = { fecha: "date", nuevos: "new", descartar: "drop", hecho: "done", unificar: "merge", sumar: "append", reescribir: "rewrite", cola: "queue", definir: "decide", esfuerzo: "effort" };
 
 export function normalize(raw) {
   const p = {};
@@ -22,8 +24,10 @@ export function normalize(raw) {
   return p;
 }
 
-export async function apply(store, raw, { dry = false, log = console.log } = {}) {
+export async function apply(store, raw, { dry = false, log = console.log, efforts = null } = {}) {
   const plan = normalize(raw);
+  Object.values(plan.effort || {}).forEach(checkEffort);
+  if (plan.effort && !efforts) throw new Error("this plan sets effort but no effort store was given");
   const date = plan.date || "";
   const all = new Map((await store.list()).map((t) => [t.id, t]));
   const marks = [`triage ${date})`, `triage ${date}:`];
@@ -35,6 +39,7 @@ export async function apply(store, raw, { dry = false, log = console.log } = {})
   for (const k of ["drop", "done", "merge", "append", "rewrite", "decide"]) Object.keys(plan[k] || {}).forEach((i) => touched.add(Number(i)));
   Object.values(plan.merge || {}).filter((d) => !String(d).startsWith("#")).forEach((d) => touched.add(Number(d)));
   (plan.queue || []).filter((i) => !String(i).startsWith("#")).forEach((i) => touched.add(Number(i)));
+  Object.keys(plan.effort || {}).filter((i) => !i.startsWith("#")).forEach((i) => touched.add(Number(i)));
   const bad = [...touched].filter((i) => !all.has(i) || (CLOSED.has(all.get(i).status) && !applied(i))).sort((a, b) => a - b);
   if (bad.length) throw new Error(`invalid plan, nothing written: missing or already closed ${bad.join(", ")}`);
 
@@ -86,6 +91,9 @@ export async function apply(store, raw, { dry = false, log = console.log } = {})
   }
   log(`${changes.size} changes${dry ? " (dry run, nothing written)" : ""} ${JSON.stringify(count)}`);
   if (plan.queue?.length) await enqueue(store, plan.queue.map((i) => ref(i)), { dry, log });
+  const eff = Object.entries(plan.effort || {}).map(([i, e]) => [ref(i), e]);
+  if (eff.length) log(`effort: ${eff.map(([i, e]) => `${i} ${e}`).join(" ")}`);
+  if (!dry) for (const [i, e] of eff) efforts.set(Number(i.replace("#", "")), e, `triage ${date}`);
 }
 
 // Items go to the queue in this order, ahead of what was queued (idempotent).

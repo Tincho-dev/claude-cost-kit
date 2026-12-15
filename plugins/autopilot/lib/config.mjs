@@ -11,6 +11,8 @@ export const DEFAULTS = {
   backlog: { type: "sqlite" },      // or { type: "http", url, tokenFile | tokenEnv, statusMap, items, queueOrder }
   accounts: ["claude"],             // launchers in priority order: on a usage limit the next one is used
   model: "opus",
+  effort: "low",                   // --effort of a turn when the item has none (`backlog set <id> --effort medium`)
+  effortMax: "medium",              // a turn that fails or ends BLOCKED raises its item one level, up to this
   permissionMode: "auto",
   maxTurns: 150,                    // tool turns per autopilot turn
   minutes: 90,                      // hard cap per turn

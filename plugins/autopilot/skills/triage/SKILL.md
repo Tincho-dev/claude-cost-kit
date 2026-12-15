@@ -36,9 +36,11 @@ Backlog CLI: `backlog` (on PATH when the plugin is enabled; otherwise `node "${C
    - **decide**: needs the user; the questions go in the item (`decide`), not in the chat;
    - **cross with specs**: an item that repeats an open slice is dropped ("followed by spec X slice Y").
 3. **Plan for the OK**: one Bash that writes `.claude/autopilot/plans/triage-<yyyy-mm-dd>-<scope>.json` with a heredoc (format at the
-   top of `lib/plan.mjs`: `date, new, drop, done, merge, append, rewrite, decide, queue`) and runs `backlog apply <plan> --dry`: it
+   top of `lib/plan.mjs`: `date, new, drop, done, merge, append, rewrite, decide, queue, effort`) and runs `backlog apply <plan> --dry`: it
    validates (missing or closed ids stop it) and prints one line per item. The plan also proposes the autopilot `queue`: current
-   items that can be solved without a decision or anything outside the repo, in roadmap order. Reply with a summary (how many
+   items that can be solved without a decision or anything outside the repo, in roadmap order, and an `effort` per queued item:
+   `low` for small, mechanical ones (one file, a clear change), `medium` for big ones (several files, a design choice, a hard bug)
+   or ones that already failed a turn (`backlog show <id>`: an `[autopilot ...] did not finish` note). Reply with a summary (how many
    done / drop / merge / rewrite / decide, the queue, the 5-10 most debatable) and **wait for the OK**.
 4. **With the OK**: `backlog apply <plan>` and `backlog areas` as a recount, in one command. Reply with the current items left, one
    line each. Offer what takes under an hour without a decision as separate follow-up work.
