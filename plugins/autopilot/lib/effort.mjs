@@ -1,6 +1,6 @@
 // Reasoning effort per item (`claude -p --effort`), kept in the autopilot's own database: with an http backlog too, so the
 // app's database is never touched. Small items go at the default (low); big ones, or ones a turn could not finish, one level up.
-import { DatabaseSync } from "node:sqlite";
+import { openDb } from "./db.mjs";
 
 export const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 
@@ -17,7 +17,7 @@ export function raise(cur, max) {
 
 export class Efforts {
   constructor(file) {
-    this.db = new DatabaseSync(file);
+    this.db = openDb(file);
     this.db.exec("CREATE TABLE IF NOT EXISTS efforts (item_id INTEGER PRIMARY KEY, effort TEXT NOT NULL, why TEXT, updated_at TEXT)");
   }
   get(id) { return this.db.prepare("SELECT effort FROM efforts WHERE item_id = ?").get(Number(id))?.effort || null; }

@@ -1,6 +1,6 @@
 // Backlog stores with one async interface: list, get, create, update, queue, reorder.
 // Generic statuses; the http store maps them to the remote ones with `statusMap`.
-import { DatabaseSync } from "node:sqlite";
+import { openDb } from "./db.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -14,7 +14,7 @@ export function open(cfg) {
 
 export class SqliteStore {
   constructor(file) {
-    this.db = new DatabaseSync(file);
+    this.db = openDb(file);
     this.db.exec(`CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, title TEXT, text TEXT, area TEXT, kind TEXT, ref TEXT,
       status TEXT NOT NULL DEFAULT 'idea', position REAL, created_at TEXT DEFAULT (datetime('now','localtime')), updated_at TEXT)`);
   }

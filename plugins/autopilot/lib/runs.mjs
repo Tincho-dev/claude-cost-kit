@@ -1,7 +1,7 @@
 // Runs and turns of the autopilot in the local database: the one source for "is it running, what did it do, pause it".
 // Pause/stop is a desired state in the run row; the runner reports its real state and a heartbeat, so `status` can tell
 // whether the request was taken (seen_at after desired_at) and whether a run died without closing.
-import { DatabaseSync } from "node:sqlite";
+import { openDb } from "./db.mjs";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, started_at TEXT, ended_at TEXT, pid INTEGER, host TEXT,
@@ -14,7 +14,7 @@ const now = () => new Date().toISOString();
 
 export class Runs {
   constructor(file) {
-    this.db = new DatabaseSync(file);
+    this.db = openDb(file);
     this.db.exec(SCHEMA);
     try { this.db.exec("ALTER TABLE turns ADD COLUMN effort TEXT"); } catch {} // databases from 0.1.0
   }

@@ -9,12 +9,18 @@ import { execFileSync } from "node:child_process";
 export const SESSION_WINDOW = 60 * 60 * 1000;
 export const FILE_WINDOW = 10 * 60 * 1000;
 
-export function dirty(root, ignore = []) {
+const gitStatus = (root) => execFileSync("git", ["--no-optional-locks", "status", "--porcelain"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+
+// Uncommitted paths, or null when git status keeps failing: one failure can be passing (another session using git, low memory).
+export function dirty(root, ignore = [], { tries = 4, waitMs = 1500, status = gitStatus } = {}) {
   let out;
-  try {
-    out = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    return null;
+  for (let i = 1; out === undefined; i++) {
+    try {
+      out = status(root);
+    } catch {
+      if (i >= tries) return null;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
   }
   return out.split("\n").filter((l) => l.trim())
     .map((l) => l.slice(3).split(" -> ").pop().trim().replace(/^"|"$/g, ""))

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { SqliteStore, HttpStore } from "../plugins/autopilot/lib/store.mjs";
 import { apply, enqueue } from "../plugins/autopilot/lib/plan.mjs";
 import { Runs } from "../plugins/autopilot/lib/runs.mjs";
@@ -139,4 +139,27 @@ test("runs: turns keep their effort (and a 0.1.0 database gets the column)", () 
   r.turn({ run_id: id, n: 1, item_id: 3, kind: "item", effort: "medium" });
   assert.equal(r.turns(id)[0].effort, "medium");
   r0.db.close();
+});
+
+test("tree: a passing git status failure is retried, a lasting one gives null", () => {
+  let calls = 0;
+  const flaky = () => { if (++calls < 3) throw new Error("index.lock"); return " M a.txt\n"; };
+  assert.deepEqual(tree.dirty(".", [], { waitMs: 1, status: flaky }), ["a.txt"]);
+  assert.equal(calls, 3);
+  calls = 0;
+  assert.equal(tree.dirty(".", [], { tries: 2, waitMs: 1, status: () => { calls++; throw new Error("not a repo"); } }), null);
+  assert.equal(calls, 2);
+});
+
+test("database: a write waits for another process holding the lock", async () => {
+  const file = path.join(tmp(), "busy.db");
+  const runs = new Runs(file), s = new SqliteStore(file), id = runs.start(1, "h", {});
+  const holder = spawn(process.execPath, ["-e", `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
+    db.exec("BEGIN EXCLUSIVE"); console.log("held"); setTimeout(() => db.exec("COMMIT"), 700);`, file], { stdio: ["ignore", "pipe", "inherit"] });
+  const closed = new Promise((r) => holder.on("close", r));
+  await new Promise((r) => holder.stdout.once("data", r));
+  runs.beat(id, "waiting-tree", null);
+  assert.equal(runs.get(id).real, "waiting-tree");
+  assert.equal((await s.create({ title: "x" })).title, "x");
+  await closed;
 });
